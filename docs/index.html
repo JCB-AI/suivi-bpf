@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VOLTXPERT – SUIVI BPF</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#212121">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Suivi BPF">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<style>
+/* ===== Charte VoltXpert : graphite #212121, vert #54F400, jaune #F2DA00 ===== */
+:root{--g:#212121;--v:#54F400;--j:#F2DA00;--bg:#f3f4f2;--c:#fff;--l:#d9dcd6;--t:#1d1d1d;--m:#5b5f58;--r:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--t);font:16px/1.45 system-ui,"Segoe UI",Roboto,sans-serif}
+header{background:var(--g);color:#fff;padding:12px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+header h1{margin:0;font-size:1.15rem;letter-spacing:.02em}header h1 b{color:var(--v);text-transform:uppercase}
+.hd{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+#saved{font-size:.85rem;color:#cfd3cc}#saved i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--v);margin-right:6px;transition:box-shadow .3s}
+#saved.flash i{box-shadow:0 0 0 6px rgba(84,244,0,.35)}
+select,input,button{font:inherit}
+header select{background:#333;color:#fff;border:1px solid #555;border-radius:8px;padding:8px 10px}
+nav{display:flex;overflow-x:auto;background:#2b2b2b;border-top:1px solid #3a3a3a}
+nav button{flex:1 0 auto;background:none;border:0;border-bottom:4px solid transparent;color:#cfd3cc;padding:14px 16px;cursor:pointer;white-space:nowrap}
+nav button.on{color:#fff;border-color:var(--v);font-weight:600}
+main{max-width:1000px;margin:0 auto;padding:16px}
+h2{margin:8px 0 4px;font-size:1.3rem}h3{margin:20px 0 6px;font-size:1.05rem;background:var(--g);color:#fff;padding:7px 12px;border-radius:8px}
+.hint{color:var(--m);margin:0 0 14px;font-size:.92rem}
+.plus{background:var(--v);color:var(--g);border:0;border-radius:12px;padding:14px 20px;font-weight:700;font-size:1.05rem;cursor:pointer;min-height:48px}
+.plus.s{padding:10px 14px;font-size:.95rem;min-height:44px}
+.btn{background:#fff;border:1px solid #9a9e96;border-radius:10px;padding:11px 16px;cursor:pointer;min-height:44px}
+.btn.d{color:var(--r);border-color:var(--r)}.btn.p{background:var(--g);color:#fff;border-color:var(--g)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--j);outline-offset:1px}
+.card{background:var(--c);border:1px solid var(--l);border-radius:14px;padding:14px;margin:14px 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:flex;flex-direction:column;font-size:.82rem;color:var(--m);gap:3px;flex:1 1 140px}
+label input,label select{padding:10px;border:1px solid #9a9e96;border-radius:8px;background:#fff;color:var(--t);font-size:1rem;min-height:44px;width:100%}
+.ses{border-left:5px solid var(--v);background:#f8faf6;padding:10px 12px;margin:12px 0;border-radius:0 10px 10px 0}
+.rep{background:#fff;border:1px solid var(--l);border-radius:10px;padding:8px;margin:8px 0}
+.tot{font-weight:600;margin:6px 0 0;font-size:.95rem}.sum{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.sum span{background:var(--g);color:#fff;border-radius:999px;padding:4px 12px;font-size:.88rem}.sum b{color:var(--v)}
+.al{background:#fff8c2;border:1px solid var(--j);border-radius:10px;padding:8px 12px;margin:8px 0;font-size:.9rem}.al ul{margin:4px 0 0 18px;padding:0}
+table{width:100%;border-collapse:collapse;background:#fff;margin:0 0 6px;font-size:.95rem}
+td,th{border:1px solid var(--l);padding:7px 9px;text-align:left}th{background:#e8ebe4}td.n,th.n{text-align:right;white-space:nowrap}
+tr.dont td:first-child{padding-left:30px;color:var(--m)}tr.tt td{font-weight:700;background:#eef6e6}tr.bad td{background:#fde8e6}
+.wrap{overflow-x:auto}.note{font-size:.85rem;color:var(--m)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+tr.top td{border-top:3px solid var(--g)}
+main.wide{max-width:none}main.wide table.liste{table-layout:auto;font-size:.92rem}table.liste th{white-space:normal;vertical-align:bottom}table.liste td:first-child{min-width:170px}
+@media(max-width:1150px){table.liste{font-size:.8rem}table.liste td,table.liste th{padding:5px 6px}table.liste .btn{padding:6px 8px;min-height:36px}table.liste td:first-child{min-width:120px}}td{vertical-align:middle}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:9}.modal[hidden]{display:none}
+.box{background:#fff;border-radius:14px;padding:22px;max-width:380px;margin:16px}.box p{margin:0 0 16px;font-weight:600;white-space:pre-line}.box .row{justify-content:flex-end}
+.ok{background:#eaffdb;border:1px solid var(--v);border-radius:10px;padding:10px 14px;margin:10px 0;font-weight:600}
+@media(max-width:600px){main{padding:10px}.plus{width:100%}}
+@media print{header,nav,.noprint,.plus,.btn{display:none!important}body{background:#fff}main{max-width:none;padding:0}h3{background:#ddd;color:#000}}
+</style>
+</head>
+<body>
+<header>
+  <h1><b id="orgName"></b><span id="orgSep"> – </span>SUIVI BPF</h1>
+  <div class="hd">
+    <label style="flex:none;color:#cfd3cc;flex-direction:row;align-items:center;gap:8px">Année <select id="yearSel" aria-label="Année"></select></label>
+    <button class="btn" data-a="addYear" style="padding:8px 12px">+ Année</button>
+    <div id="saved"><i></i><span>Dernière sauvegarde : –</span></div>
+  </div>
+</header>
+<nav id="tabs"></nav>
+<main id="app"></main>
+<div id="modal" class="modal" hidden><div class="box"><p id="mq"></p><div class="row"><button class="btn d" id="myes" data-a="yes">Oui</button><button class="btn p" id="mno" data-a="no">Non</button></div></div></div>
+
+<script>
+/* ============================================================
+   LOGIQUE MÉTIER (sans accès au DOM, testable séparément)
+   ============================================================ */
+//LOGIC
+// Intitulés officiels CERFA 10443*17 – modifiables ici si la réglementation évolue.
+const F1 = [
+  ['a','a. Salariés d\'employeurs privés hors apprentis'],
+  ['b','b. Apprentis'],
+  ['c','c. Personnes en recherche d\'emploi formées par l\'organisme'],
+  ['d','d. Particuliers à leurs propres frais'],
+  ['e','e. Autres stagiaires']];
+// Objectif général F-3 ; "sub" = détails de la catégorie a (non ajoutés au total)
+const F3 = [
+  ['a','a. Formations visant un diplôme, un titre à finalité professionnelle ou un certificat de qualification professionnelle (CQP) enregistré au Répertoire national des certifications professionnelles (RNCP)',[
+    ['n68','Dont de niveau 6 à 8'],['n5','Dont de niveau 5'],['n4','Dont de niveau 4'],['n3','Dont de niveau 3'],['n2','Dont de niveau 2'],['cqp','Dont certificat de qualification professionnelle (CQP) sans niveau de qualification']]],
+  ['b','b. Formations visant une certification (dont CQP) ou une habilitation enregistrée au répertoire spécifique (RS)',[]],
+  ['c','c. Formations visant un CQP non enregistré au RNCP ou au RS',[]],
+  ['d','d. Autres formations professionnelles',[]],
+  ['e','e. Bilans de compétence',[]],
+  ['f','f. Actions d\'accompagnement à la validation des acquis de l\'expérience',[]]];
+// Nomenclature des spécialités de formation (NSF) – "code|intitulé". Extensible via Paramètres.
+// À VÉRIFIER avec l'annexe de la notice du CERFA 10443*17 (liste saisie de mémoire, non copiée de la notice).
+const SPECS_BASE = `100|Formations générales
+110|Spécialités pluriscientifiques
+111|Physique-chimie
+112|Chimie-biologie, biochimie
+113|Sciences naturelles (biologie-géologie)
+114|Mathématiques
+115|Physique
+116|Chimie
+117|Sciences de la terre
+118|Sciences de la vie
+120|Spécialités pluridisciplinaires, sciences humaines et droit
+121|Géographie
+122|Économie
+123|Sciences sociales (y compris démographie, anthropologie)
+124|Psychologie
+125|Linguistique
+126|Histoire
+127|Philosophie, éthique et théologie
+128|Droit, sciences politiques
+130|Spécialités littéraires et artistiques plurivalentes
+131|Français, littérature et civilisation française
+132|Arts plastiques
+133|Musique, arts du spectacle
+134|Autres disciplines artistiques et spécialités artistiques plurivalentes
+135|Langues et civilisations anciennes
+136|Langues vivantes, civilisations étrangères et régionales
+200|Technologies industrielles fondamentales (génie industriel, procédés de transformation, spécialités à dominante fonctionnelle)
+201|Technologies de commandes des transformations industrielles (automatismes et robotique industriels, informatique industrielle)
+210|Spécialités plurivalentes de l'agronomie et de l'agriculture
+211|Productions végétales, cultures spécialisées (horticulture, viticulture, arboriculture fruitière…)
+212|Productions animales, élevage spécialisé, aquaculture, soins aux animaux, y compris vétérinaire
+213|Forêts, espaces naturels, faune sauvage, pêche
+214|Aménagement paysager (parcs, jardins, espaces verts, terrains de sport)
+220|Spécialités pluritechnologiques des transformations
+221|Agro-alimentaire, alimentation, cuisine
+222|Transformations chimiques et apparentées (y compris industrie pharmaceutique)
+223|Métallurgie (y compris sidérurgie, fonderie, non ferreux…)
+224|Matériaux de construction, verre, céramique
+225|Plasturgie, matériaux composites
+226|Papier, carton
+227|Énergie, génie climatique (y compris énergie nucléaire, thermique, hydraulique ; utilités : froid, climatisation, chauffage)
+230|Spécialités pluritechnologiques génie civil, construction, bois
+231|Mines et carrières, génie civil, topographie
+232|Bâtiment : construction et couverture
+233|Bâtiment : finitions
+234|Travail du bois et de l'ameublement
+240|Spécialités pluritechnologiques matériaux souples
+241|Textile
+242|Habillement (y compris mode, couture)
+243|Cuirs et peaux
+250|Spécialités pluritechnologiques mécanique-électricité (y compris maintenance mécano-électrique)
+251|Mécanique générale et de précision, usinage
+252|Moteurs et mécanique auto
+253|Mécanique aéronautique et spatiale
+254|Structures métalliques (y compris soudure, carrosserie, coque bateau, cellule avion)
+255|Électricité, électronique (non compris automatismes, productique)
+300|Spécialités plurivalentes des services
+310|Spécialités plurivalentes des échanges et de la gestion (y compris administration générale des entreprises et des collectivités)
+311|Transports, manutention, magasinage
+312|Commerce, vente
+313|Finances, banque, assurances
+314|Comptabilité, gestion
+315|Ressources humaines, gestion du personnel, gestion de l'emploi
+320|Spécialités plurivalentes de la communication
+321|Journalisme et communication (y compris communication graphique et publicité)
+322|Techniques de l'imprimerie et de l'édition
+323|Techniques de l'image et du son, métiers connexes du spectacle
+324|Secrétariat, bureautique
+325|Documentation, bibliothèques, administration des données
+326|Informatique, traitement de l'information, réseaux de transmission des données
+330|Spécialités plurivalentes sanitaires et sociales
+331|Santé
+332|Travail social
+333|Enseignement, formation
+334|Accueil, hôtellerie, tourisme
+335|Animation culturelle, sportive et de loisirs
+336|Coiffure, esthétique et autres spécialités des services aux personnes
+340|Spécialités plurivalentes des services à la collectivité
+341|Aménagement du territoire, développement, urbanisme
+342|Protection et développement du patrimoine
+343|Nettoyage, assainissement, protection de l'environnement
+344|Sécurité des biens et des personnes, police, surveillance (y compris hygiène et sécurité)
+345|Application des droits et statut des personnes
+346|Spécialités militaires
+410|Spécialités concernant plusieurs capacités
+411|Pratiques sportives (y compris : arts martiaux)
+412|Pratiques d'expression et de communication
+413|Développement des capacités mentales et apprentissages de base
+414|Développement des capacités comportementales et relationnelles
+415|Développement des capacités individuelles d'organisation
+421|Jeux et activités spécifiques de loisirs
+422|Économie et activités domestiques
+423|Vie familiale, vie sociale et autres formations au développement personnel
+424|Activités de formation
+425|Information, orientation`.split('\n').map(l=>{const i=l.indexOf('|');return{code:l.slice(0,i),label:l.slice(i+1)}});
+
+const r6 = x => Math.round(x*1e6)/1e6;
+const up = x => Math.ceil(r6(x));                              // arrondi à l'entier supérieur (bilan annuel)
+const half = x => x==null || Math.abs(x*2-Math.round(x*2))<1e-9;   // saisie au 0,5 près                       // anti-erreurs de virgule flottante
+const num = v => (typeof v==='number' && isFinite(v)) ? v : 0;
+const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const newRep = kind => ({n:null,h:null,cat:''});
+const newSes = kind => ({hours:null,reps:[newRep(kind)]});
+/* kind : 'sub' (sous-traitance → E1 + G) | 'direct' (→ E1 + F) | 'ext' (formateur extérieur → E2 + F)
+   presta (kind 'ext') : 'formateur' (→ E ligne 2) | 'organisme' (→ F-2, extension future ; jamais automatique) */
+const newItem = (kind,year) => ({id:uid(),kind,year,title:'',start:'',end:'',obj:'',niv:'',spec:'',name:'',presta:'formateur',sessions:[newSes(kind)]});
+
+// Totaux d'une intervention : heures formateur / stagiaires / heures-stagiaires (somme des répartitions)
+function calcItem(it){
+  let hf=0,st=0,hs=0;
+  for(const s of it.sessions){hf+=num(s.hours);for(const r of s.reps){st+=num(r.n);hs+=num(r.n)*num(r.h);}}
+  return {ses:it.sessions.length,hf:r6(hf),st:r6(st),hs:r6(hs)};
+}
+function calcSes(s){let st=0,hs=0;for(const r of s.reps){st+=num(r.n);hs+=num(r.n)*num(r.h);}return{st:r6(st),hs:r6(hs)};}
+
+// Contrôles de cohérence d'une intervention
+function alertsItem(it){
+  const a=[],pool=it.kind!=='sub';
+  if(!it.start||!it.end)a.push('Date de début ou de fin manquante.');
+  if(it.start&&it.end&&it.end<it.start)a.push('La date de fin précède la date de début.');
+  if(it.start&&+it.start.slice(0,4)!==it.year)a.push('La date de début est hors de l\'exercice '+it.year+'.');
+  if(pool&&!it.obj)a.push('Objectif général (F-3) non renseigné.');
+  if(pool&&!it.spec)a.push('Spécialité de formation (F-4) non renseignée.');
+  if(it.kind==='ext'&&!it.name.trim())a.push('Nom du formateur extérieur non renseigné (nécessaire pour compter les formateurs distincts).');
+  it.sessions.forEach((s,i)=>{
+    const p='Session '+(i+1)+' : ';
+    if(!(s.hours>0))a.push(p+'nombre d\'heures formateur manquant ou nul.');
+    if(s.hours<0)a.push(p+'heures formateur négatives.');
+    if(!half(s.hours))a.push(p+'les heures formateur doivent être saisies au 0,5 près.');
+    s.reps.forEach((r,j)=>{
+      const q=p+'répartition '+(j+1)+' ';
+      if(r.n==null||r.h==null)a.push(q+'incomplète.');
+      if(r.n!=null&&r.n<=0)a.push(q+': le nombre de stagiaires doit être positif.');
+      if(r.h!=null&&r.h<0)a.push(q+': heures négatives.');
+      if(!half(r.h))a.push(q+': les heures par stagiaire doivent être saisies au 0,5 près.');
+      if(pool&&!r.cat)a.push(q+': catégorie de stagiaires (F-1) non choisie.');
+    });
+  });
+  return a;
+}
+
+// Bilan annuel : tous les cadres, calculés à partir des interventions de l'exercice
+function bilan(S,year){
+  const its=S.items.filter(i=>i.year===year&&(i.kind!=='sub'||i.saved));   // brouillon de sous-traitance exclu
+  const sub=its.filter(i=>i.kind==='sub'),dir=its.filter(i=>i.kind==='direct'),ext=its.filter(i=>i.kind==='ext');
+  const pool=[...dir,...ext];                       // alimente F-1, F-3, F-4 (jamais la sous-traitance reçue)
+  const sum=(arr,f)=>r6(arr.reduce((t,i)=>t+calcItem(i)[f],0));
+  const add=(m,k,st,hs)=>{m[k]=m[k]||{st:0,hs:0};m[k].st=r6(m[k].st+st);m[k].hs=r6(m[k].hs+hs);};
+  const own=r6(sum(sub,'hf')+sum(dir,'hf'));
+  const extF=ext.filter(i=>i.presta!=='organisme');
+  const names=new Set(extF.map(i=>i.name.trim().toLowerCase()||('?'+i.id)));
+  const extHrs=sum(extF,'hf');
+  const f1={},f3={},f3n={},f4={};
+  for(const it of pool){
+    const c=calcItem(it);
+    for(const s of it.sessions)for(const r of s.reps)add(f1,r.cat||'?',num(r.n),num(r.n)*num(r.h));
+    add(f3,it.obj||'?',c.st,c.hs);
+    if(it.obj==='a'&&it.niv)add(f3n,it.niv,c.st,c.hs);
+    add(f4,it.spec||'?',c.st,c.hs);
+  }
+  const tot=m=>Object.values(m).reduce((t,v)=>({st:r6(t.st+v.st),hs:r6(t.hs+v.hs)}),{st:0,hs:0});
+  const f2={st:0,hs:0};
+  for(const it of ext.filter(i=>i.presta==='organisme')){const c=calcItem(it);f2.st=r6(f2.st+c.st);f2.hs=r6(f2.hs+c.hs);}
+  const spec=Object.entries(f4).filter(([k])=>k!=='?').map(([code,v])=>({code,...v}))
+    .sort((a,b)=>b.hs-a.hs||b.st-a.st||a.code.localeCompare(b.code));
+  const top=spec.slice(0,5),others=spec.slice(5).reduce((t,v)=>({st:r6(t.st+v.st),hs:r6(t.hs+v.hs)}),{st:0,hs:0});
+  const g={st:sum(sub,'st'),hs:sum(sub,'hs')};
+  const t1=tot(f1),t3=tot(f3),t4=tot(f4);
+  return {own,ownR:up(own),extN:names.size,extHrs,extHrsR:up(extHrs),f1,f2,f3,f3n,f4,top,others,unk4:f4['?']||{st:0,hs:0},g,t1,t3,t4,
+    ok:t1.st===t3.st&&t3.st===t4.st&&t1.hs===t3.hs&&t3.hs===t4.hs,its};
+}
+//ENDLOGIC
+
+/* ============================================================
+   ÉTAT, STOCKAGE LOCAL
+   ============================================================ */
+const KEY='voltxpert_suivi_bpf_v1';
+const defaults=()=>({v:2,settings:{decl:'',siret:'',naf:'',forme:'',nom:'',adresse:'',tel:'',email:'',dirNom:'',dirQual:'',annee:new Date().getFullYear(),distance:'NON'},customSpecs:[],years:[],items:[]});
+let S=defaults(),stored=true,lastSave='';
+// v1 -> v2 : les interventions de sous-traitance déjà saisies sont considérées comme enregistrées
+function migrate(d){if((d.v||1)<2){d.items.forEach(i=>{if(i.kind==='sub')i.saved=true;});d.v=2;}return d;}
+function load(){
+  try{const raw=localStorage.getItem(KEY);if(raw){const d=JSON.parse(raw);S=Object.assign(defaults(),d,{settings:Object.assign(defaults().settings,d.settings)});S=migrate(S);}
+      lastSave=localStorage.getItem(KEY+'_t')||'';}
+  catch(e){stored=false;}
+}
+function stamp(){const d=new Date();return d.toLocaleDateString('fr-FR')+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(S));lastSave=stamp();localStorage.setItem(KEY+'_t',lastSave);stored=true;}catch(e){stored=false;}
+  const el=document.getElementById('saved');
+  el.querySelector('span').textContent=stored?'Dernière sauvegarde : '+(lastSave||'–'):'⚠ Stockage navigateur indisponible : exportez une sauvegarde JSON';
+  el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),500);
+}
+
+/* ============================================================
+   INTERFACE
+   ============================================================ */
+const TABS=[['sub','Sous-traitance'],['list','Liste des interventions'],['direct','Formations en direct'],['ext','Confiées à un formateur indépendant'],['bilan','Bilan annuel'],['set','Paramètres et sauvegardes']];
+const UI={tab:'sub',year:0};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=n=>(Math.round(n*100)/100).toLocaleString('fr-FR');
+const specs=()=>[...SPECS_BASE,...S.customSpecs];
+const specLabel=c=>{const s=specs().find(x=>x.code===c);return s?s.code+' – '+s.label:(c||'');};
+const $=id=>document.getElementById(id);
+
+function years(){const y=new Set([...S.years,S.settings.annee,UI.year,...S.items.map(i=>i.year)]);return [...y].sort();}
+// Titre : nom de l'organisme (Paramètres) ; s'il est vide, rien n'est affiché devant « SUIVI BPF »
+function updateTitle(){const n=(S.settings.nom||'').trim();$('orgName').textContent=n;$('orgSep').hidden=!n;document.title=n?n+' – SUIVI BPF':'SUIVI BPF';}
+function renderHeader(){
+  updateTitle();
+  $('yearSel').innerHTML=years().map(y=>`<option ${y===UI.year?'selected':''}>${y}</option>`).join('');
+  $('tabs').innerHTML=TABS.map(([k,l])=>`<button data-a="tab" data-k="${k}" class="${UI.tab===k?'on':''}">${l}</button>`).join('');
+}
+const opts=(list,v,first)=>(first!==undefined?`<option value="">${first}</option>`:'')+list.map(([k,l])=>`<option value="${k}" ${k===v?'selected':''}>${esc(l)}</option>`).join('');
+
+// Parties calculées d'une carte : mises à jour sur place pendant la frappe (sans recréer les champs, pour ne pas perdre le curseur)
+const sumHtml=c=>`<span>Sessions : <b>${c.ses}</b></span><span>Heures formateur : <b>${fmt(c.hf)}</b></span><span>Stagiaires : <b>${fmt(c.st)}</b></span><span>Heures-stagiaires : <b>${fmt(c.hs)}</b></span>`;
+const alHtml=al=>al.length?`<div class="al"><b>⚠ ${al.length} point(s) à vérifier</b><ul>${al.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:'';
+const sesTxt=sc=>`Session : ${fmt(sc.st)} stagiaires · ${fmt(sc.hs)} heures-stagiaires`;
+function updateLive(it){
+  const q=x=>document.querySelector(x),c=calcItem(it);
+  let e=q(`[data-sum="${it.id}"]`);if(e)e.innerHTML=sumHtml(c);
+  e=q(`[data-al="${it.id}"]`);if(e)e.innerHTML=alHtml(alertsItem(it));
+  it.sessions.forEach((s,si)=>{e=q(`[data-st="${it.id}:${si}"]`);if(e)e.textContent=sesTxt(calcSes(s));
+    s.reps.forEach((r,ri)=>{e=q(`[data-rt="${it.id}:${si}:${ri}"]`);if(e)e.textContent='= '+fmt(num(r.n)*num(r.h))+' h-stagiaires';});});
+}
+function itemCard(it){
+  const c=calcItem(it),al=alertsItem(it),pool=it.kind!=='sub';
+  const d=(f,extra='')=>`data-i="${it.id}" data-f="${f}" ${extra}`;
+  let h=`<div class="card"><div class="row">
+    <label style="flex:2 1 220px">Intitulé de formation (facultatif)<input type="text" ${d('title')} value="${esc(it.title)}"></label>
+    <label>Date de début<input type="date" ${d('start')} value="${it.start}"></label>
+    <label>Date de fin<input type="date" ${d('end')} value="${it.end}"></label>
+    ${it.kind==='sub'&&!it.saved?'<button class="btn d" data-a="resetDraft">Effacer la saisie</button>':`<button class="btn d" data-a="delItem" data-i="${it.id}">Supprimer</button>`}</div>`;
+  if(it.kind==='ext')h+=`<div class="row" style="margin-top:10px">
+    <label>Nom du formateur extérieur<input type="text" ${d('name')} value="${esc(it.name)}"></label>
+    <label>Nature du prestataire<select ${d('presta')}><option value="formateur" ${it.presta==='formateur'?'selected':''}>Formateur indépendant (cadre E)</option><option value="organisme" ${it.presta==='organisme'?'selected':''}>Organisme de formation (cadre F-2)</option></select></label></div>`;
+  if(pool){
+    h+=`<div class="row" style="margin-top:10px"><label style="flex:2 1 260px">Objectif général (F-3)<select ${d('obj')}>${opts(F3.map(x=>[x[0],x[1].slice(0,95)+(x[1].length>95?'…':'')]),it.obj,'— Choisir —')}</select></label>`;
+    if(it.obj==='a')h+=`<label>Niveau (facultatif)<select ${d('niv')}>${opts(F3[0][2],it.niv,'— Non précisé —')}</select></label>`;
+    h+=`<label style="flex:2 1 260px">Spécialité (F-4) – tapez un code ou un mot<input type="text" list="nsf" ${d('spec')} value="${esc(specLabel(it.spec))}" placeholder="ex. 255 ou électricité"></label></div>`;
+  }
+  h+=`<div class="sum" data-sum="${it.id}">${sumHtml(c)}</div>`;
+  h+=`<div data-al="${it.id}">${alHtml(al)}</div>`;
+  it.sessions.forEach((s,si)=>{
+    const sc=calcSes(s),p=(f,extra='')=>`data-i="${it.id}" data-s="${si}" data-f="${f}" ${extra}`;
+    h+=`<div class="ses"><div class="row"><b style="flex:0 0 90px">Session ${si+1}</b>
+      <label>Heures formateur<input type="number" step="0.5" min="0" inputmode="decimal" ${p('hours')} value="${s.hours??''}"></label>
+      <button class="btn d" data-a="delSes" data-i="${it.id}" data-s="${si}">Supprimer la session</button></div>`;
+    s.reps.forEach((r,ri)=>{
+      const q=(f,extra='')=>`data-i="${it.id}" data-s="${si}" data-r="${ri}" data-f="${f}" ${extra}`;
+      h+=`<div class="rep"><div class="row">
+        <label>Nombre de stagiaires<input type="number" step="1" min="0" inputmode="numeric" ${q('n')} value="${r.n??''}"></label>
+        <label>Heures par stagiaire<input type="number" step="0.5" min="0" inputmode="decimal" ${q('h')} value="${r.h??''}"></label>`;
+      if(pool)h+=`<label style="flex:2 1 220px">Catégorie (F-1)<select ${q('cat')}>${opts(F1,r.cat,'— Choisir —')}</select></label>`;
+      h+=`<span class="tot" style="flex:0 0 120px" data-rt="${it.id}:${si}:${ri}">= ${fmt(num(r.n)*num(r.h))} h-stagiaires</span>
+        <button class="btn d" data-a="delRep" data-i="${it.id}" data-s="${si}" data-r="${ri}" aria-label="Supprimer la répartition">✕</button></div></div>`;
+    });
+    h+=`<button class="plus s" data-a="addRep" data-i="${it.id}" data-s="${si}">+ Ajouter une répartition de stagiaires</button>
+      <p class="tot" data-st="${it.id}:${si}">${sesTxt(sc)}</p></div>`;
+  });
+  return h+`<button class="plus s" data-a="addSes" data-i="${it.id}">+ Ajouter une session</button>`+(it.kind==='sub'&&!it.saved?'<div style="margin-top:16px"><button class="plus" data-a="saveDraft">Enregistrer l\'intervention</button></div>':'')+`</div>`;
+}
+
+const TXT={
+  sub:['Sous-traitance','','+ Ajouter une intervention'],
+  direct:['Formations en direct','Formations pour vos propres clients. Alimente E (ligne 1) et les cadres F-1, F-3, F-4.','+ Ajouter une formation'],
+  ext:['Formations confiées à un formateur indépendant','Usage exceptionnel. Alimente E (ligne 2) et les cadres F-1, F-3, F-4. Jamais F-2 sauf choix « Organisme de formation ».','+ Ajouter une intervention extérieure']};
+function renderSub(){
+  let d=S.items.find(i=>i.kind==='sub'&&!i.saved);            // brouillon = intervention en cours de saisie
+  if(!d){d=newItem('sub',UI.year);S.items.push(d);save();}
+  d.year=UI.year;
+  const n=S.items.filter(i=>i.kind==='sub'&&i.saved&&i.year===UI.year).length;
+  return `<h2>Sous-traitance – ${UI.year}</h2><p class="hint">Saisissez une intervention puis cliquez sur « Enregistrer » : elle est transférée dans la liste des interventions (${n} enregistrée${n>1?'s':''} en ${UI.year}) et le formulaire se vide. Alimente les cadres E (ligne 1) et G.</p>`
+    +(UI.msg?`<div class="ok">${UI.msg}</div>`:'')+itemCard(d);
+}
+const D=d=>d?d.split('-').reverse().join('/'):'–';
+function renderListTab(){
+  const its=S.items.filter(i=>i.kind==='sub'&&i.saved&&i.year===UI.year).sort((a,b)=>(a.start||'').localeCompare(b.start||''));
+  const T={hf:0,st:0,hs:0};let rows='';
+  for(const it of its){
+    const nr=it.sessions.reduce((t,s)=>t+Math.max(1,s.reps.length),0);
+    it.sessions.forEach((s,si)=>{
+      const reps=s.reps.length?s.reps:[{n:null,h:null}];T.hf+=num(s.hours);
+      reps.forEach((r,ri)=>{
+        const first=si===0&&ri===0,hs=num(r.n)*num(r.h);T.st+=num(r.n);T.hs+=hs;
+        rows+=`<tr class="${first?'top':''}">`+(first?`<td rowspan="${nr}">${it.title?esc(it.title):'<i>(sans intitulé)</i>'}</td>`:'')
+          +(ri===0?`<td class="n" rowspan="${reps.length}">${si+1}</td>`:'')
+          +(first?`<td rowspan="${nr}">${D(it.start)}</td><td rowspan="${nr}">${D(it.end)}</td>`:'')
+          +(ri===0?`<td class="n" rowspan="${reps.length}">${fmt(num(s.hours))}</td>`:'')
+          +`<td class="n">${fmt(num(r.n))}</td><td class="n">${fmt(num(r.h))}</td><td class="n"><b>${fmt(hs)}</b></td>`
+          +(first?`<td rowspan="${nr}"><button class="btn d" data-a="delListItem" data-i="${it.id}">Supprimer</button></td>`:'')+`</tr>`;
+      });
+    });
+  }
+  return `<h2>Liste des interventions – ${UI.year}</h2><p class="hint">Interventions de sous-traitance enregistrées, classées par date de début.</p>`
+    +(its.length?`<div class="wrap"><table class="liste"><tr><th>Intitulé de la formation</th><th class="n">Session</th><th>Date de début</th><th>Date de fin</th><th class="n">Heures formateur</th><th class="n">Nombre de stagiaires</th><th class="n">Heures par stagiaire</th><th class="n">Total heures-stagiaires</th><th></th></tr>${rows}
+      <tr class="tt"><td colspan="4">Total ${UI.year}</td><td class="n">${fmt(r6(T.hf))}</td><td class="n">${fmt(r6(T.st))}</td><td></td><td class="n">${fmt(r6(T.hs))}</td><td></td></tr></table></div>`
+      :'<p class="hint">Aucune intervention enregistrée pour cet exercice.</p>');
+}
+function renderList(kind){
+  const items=S.items.filter(i=>i.kind===kind&&i.year===UI.year).sort((a,b)=>(b.start||'').localeCompare(a.start||''));
+  const [t,hint,btn]=TXT[kind];
+  return `<h2>${t} – ${UI.year}</h2><p class="hint">${hint}</p><button class="plus" data-a="addItem" data-k="${kind}">${btn}</button>`
+    +(items.length?items.map(itemCard).join(''):'<p class="hint" style="margin-top:16px">Aucune saisie pour cet exercice. Cliquez sur le bouton vert pour commencer.</p>');
+}
+
+function renderBilan(){
+  const B=bilan(S,UI.year),s=S.settings,y=UI.year;
+  const row=(l,a,b,cls='')=>`<tr class="${cls}"><td>${l}</td><td class="n">${fmt(a)}</td><td class="n">${fmt(up(b))}</td></tr>`;
+  const head=(c1,c2,c3)=>`<tr><th>${c1}</th><th class="n">${c2}</th><th class="n">${c3}</th></tr>`;
+  const tbl=r=>`<div class="wrap"><table>${r}</table></div>`;
+  const g=(k,m)=>m[k]||{st:0,hs:0};
+  let al=[];
+  B.its.forEach(it=>alertsItem(it).forEach(a=>al.push(`${it.title||'(sans intitulé)'} – ${a}`)));
+  if(!B.ok)al.push('Les totaux F-1, F-3 et F-4 ne concordent pas.');
+  let h=`<h2>Bilan annuel ${y}</h2><p class="hint">Présentation calquée sur le CERFA 10443*17, pour report dans Mon Activité Formation. Les heures sont arrondies à l'entier supérieur ; les valeurs exactes restent dans les données.</p>
+  <div class="row noprint"><button class="btn p" data-a="print">Imprimer le bilan</button><button class="btn" data-a="csv">Exporter l'année (CSV)</button></div>`;
+  h+=al.length?`<div class="al"><b>⚠ ${al.length} contrôle(s) de cohérence</b><ul>${al.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:`<div class="al" style="background:#eaffdb;border-color:var(--v)">✔ Aucune anomalie détectée.</div>`;
+  h+=`<h3>A – Identification de l'organisme</h3>`+tbl(`<tr><td>Numéro de déclaration d'activité</td><td>${esc(s.decl)||'–'}</td></tr><tr><td>Dénomination</td><td>${esc(s.nom)||'–'}</td></tr><tr><td>SIRET</td><td>${esc(s.siret)||'–'}</td></tr><tr><td>Code NAF</td><td>${esc(s.naf)||'–'}</td></tr><tr><td>Forme juridique</td><td>${esc(s.forme)||'–'}</td></tr>`);
+  h+=`<h3>B – Informations générales</h3>`+tbl(`<tr><td>Exercice comptable</td><td>du 01/01/${y} au 31/12/${y}</td></tr><tr><td>Actions réalisées à distance</td><td>${esc(s.distance)}</td></tr>`);
+  h+=`<h3>E – Personnes dispensant des heures de formation</h3>`+tbl(head('','Nombre','Heures dispensées')
+    +`<tr><td>1. Personnes de votre organisme dispensant des heures de formation</td><td class="n">1</td><td class="n">${B.ownR}${B.own!==B.ownR?`<br><span class="note">exact : ${fmt(B.own)}</span>`:''}</td></tr>`
+    +`<tr><td>2. Personnes extérieures à votre organisme dispensant des heures de formation dans le cadre de contrats de sous-traitance</td><td class="n">${B.extN}</td><td class="n">${B.extHrsR}${B.extHrs!==B.extHrsR?`<br><span class="note">exact : ${fmt(B.extHrs)}</span>`:''}</td></tr>`)
+    +`<p class="note">Heures du cadre E arrondies à l'entier supérieur.</p>`;
+  h+=`<h3>F-1 – Type de stagiaires de l'organisme</h3>`+tbl(head('Type de stagiaires','Nb de stagiaires','Heures de formation suivies')
+    +F1.map(([k,l])=>row(l,g(k,B.f1).st,g(k,B.f1).hs)).join('')+(B.f1['?']?row('Catégorie non renseignée',B.f1['?'].st,B.f1['?'].hs,'bad'):'')+row('Total (1)',B.t1.st,B.t1.hs,'tt'));
+  h+=`<h3>F-2 – Dont activité sous-traitée de l'organisme</h3>`+tbl(head('Actions confiées par votre organisme à un autre organisme de formation','Nb de stagiaires','Heures de formation suivies')+row('Stagiaires et apprentis',B.f2.st,B.f2.hs));
+  h+=`<h3>F-3 – Objectif général des prestations dispensées</h3>`+tbl(head('Objectif général','Nb de stagiaires','Heures-stagiaires')
+    +F3.map(([k,l,sub])=>row(l,g(k,B.f3).st,g(k,B.f3).hs)+sub.map(([sk,sl])=>row(sl,g(sk,B.f3n).st,g(sk,B.f3n).hs,'dont')).join('')).join('')
+    +(B.f3['?']?row('Objectif non renseigné',B.f3['?'].st,B.f3['?'].hs,'bad'):'')+row('Total (3)',B.t3.st,B.t3.hs,'tt'));
+  const lab=c=>{const x=specs().find(z=>z.code===c);return x?x.label:'';};
+  let r4='';for(let i=0;i<5;i++){const t=B.top[i];r4+=t?`<tr><td>${esc(lab(t.code))}</td><td>${esc(t.code)}</td><td class="n">${fmt(t.st)}</td><td class="n">${fmt(up(t.hs))}</td></tr>`:`<tr><td>–</td><td></td><td class="n">0</td><td class="n">0</td></tr>`;}
+  h+=`<h3>F-4 – Spécialités de formation</h3>`+tbl(`<tr><th>Spécialité</th><th>Code</th><th class="n">Nb de stagiaires</th><th class="n">Heures-stagiaires</th></tr>${r4}<tr><td>Autres spécialités</td><td></td><td class="n">${fmt(B.others.st)}</td><td class="n">${fmt(up(B.others.hs))}</td></tr>`
+    +(B.unk4.st||B.unk4.hs?`<tr class="bad"><td>Spécialité non renseignée</td><td></td><td class="n">${fmt(B.unk4.st)}</td><td class="n">${fmt(up(B.unk4.hs))}</td></tr>`:'')+`<tr class="tt"><td>Total (4)</td><td></td><td class="n">${fmt(B.t4.st)}</td><td class="n">${fmt(up(B.t4.hs))}</td></tr>`);
+  h+=`<h3>G – Bilan pédagogique : formations confiées à votre organisme par un autre organisme de formation</h3>`+tbl(head('','Nb de stagiaires et apprentis','Heures de formation suivies')+row('Stagiaires dont la formation vous a été confiée',B.g.st,B.g.hs));
+  h+=`<h3>H – Personne ayant la qualité de dirigeant</h3>`+tbl(`<tr><td>Nom et prénom</td><td>${esc(s.dirNom)||'–'}</td></tr><tr><td>Qualité</td><td>${esc(s.dirQual)||'–'}</td></tr>`);
+  return h;
+}
+
+function renderSettings(){
+  const s=S.settings,f=(k,l,t='text')=>`<label>${l}<input type="${t}" data-set="${k}" value="${esc(s[k])}"></label>`;
+  return `<h2>Paramètres et sauvegardes</h2>
+  <div class="card"><h3 style="margin-top:0">Organisme</h3><div class="grid">${f('nom','Nom de l\'organisme')}${f('decl','N° de déclaration d\'activité')}${f('siret','SIRET')}${f('naf','Code NAF')}${f('forme','Forme juridique')}${f('adresse','Adresse')}${f('tel','Téléphone','tel')}${f('email','Email','email')}${f('dirNom','Dirigeant : nom et prénom')}${f('dirQual','Dirigeant : qualité')}
+  <label>Année par défaut<input type="number" data-set="annee" value="${s.annee}"></label>
+  <label>Actions réalisées à distance (cadre B)<select data-set="distance"><option ${s.distance==='NON'?'selected':''}>NON</option><option ${s.distance==='OUI'?'selected':''}>OUI</option></select></label></div>
+  <p class="note">Modalité par défaut : présentiel (aucune formation à distance).</p></div>
+  <div class="card"><h3 style="margin-top:0">Nomenclature des spécialités (F-4)</h3>
+  <p class="hint">La liste de base contient ${SPECS_BASE.length} spécialités saisies de mémoire : comparez-la à l'annexe de la notice du CERFA et ajoutez ou complétez ci-dessous si besoin.</p>
+  <div class="row"><label style="flex:0 1 110px">Code<input id="csC" type="text"></label><label style="flex:3 1 260px">Intitulé<input id="csL" type="text"></label><button class="plus s" data-a="addSpec">+ Ajouter</button></div>
+  ${S.customSpecs.map((c,i)=>`<div class="row" style="margin-top:8px"><span style="flex:1">${esc(c.code)} – ${esc(c.label)}</span><button class="btn d" data-a="delSpec" data-i="${i}">Supprimer</button></div>`).join('')}</div>
+  <div class="card"><h3 style="margin-top:0">Sauvegarde</h3><p class="hint">Les données restent dans ce navigateur. Exportez régulièrement un fichier JSON.</p>
+  <div class="row"><button class="btn p" data-a="exportJson">Exporter ma sauvegarde</button><button class="btn" data-a="importJson">Restaurer une sauvegarde</button><button class="btn d" data-a="wipe">Effacer toutes les données</button></div>
+  <input type="file" id="file" accept=".json,application/json" hidden></div>`;
+}
+
+function render(){
+  const act=document.activeElement,ad=act&&act.dataset&&act.dataset.f?{...act.dataset}:null,pos=act&&act.selectionStart;
+  renderHeader();
+  $('app').className=UI.tab==='list'?'wide':'';   // onglet Liste : pleine largeur de l'écran, sans barre de défilement
+  $('app').innerHTML=UI.tab==='sub'?renderSub():UI.tab==='list'?renderListTab():UI.tab==='bilan'?renderBilan():UI.tab==='set'?renderSettings():renderList(UI.tab);
+  if(ad){const sel=Object.entries(ad).map(([k,v])=>`[data-${k}="${v}"]`).join('');const el=document.querySelector(sel);if(el){el.focus();try{el.setSelectionRange(pos,pos);}catch(e){}}}
+}
+
+/* ============================================================
+   ÉVÉNEMENTS
+   ============================================================ */
+function field(e){
+  const el=e.target,d=el.dataset;
+  if(d.set){S.settings[d.set]=d.set==='annee'?(parseInt(el.value)||S.settings.annee):el.value;if(d.set==='nom')updateTitle();save();return;}
+  if(!d.f)return;
+  UI.msg='';
+  const isSpec=d.f==='spec';
+  if((e.type==='change')!==isSpec)return;                 // spécialité : valeur validée au "change" ; autres champs : à chaque frappe
+  const it=S.items.find(i=>i.id===d.i);if(!it)return;
+  let v=el.type==='number'?(el.value===''?null:parseFloat(el.value)):el.value;
+  if(isSpec){const code=String(v).trim().split(/\s|–/)[0];v=specs().some(s=>s.code===code)?code:'';}
+  const tgt=d.r!==undefined?it.sessions[+d.s].reps[+d.r]:d.s!==undefined?it.sessions[+d.s]:it;
+  tgt[d.f]=v;
+  if(d.f==='obj'&&v!=='a')it.niv='';
+  save();if(isSpec||el.tagName==='SELECT')render();else updateLive(it);   // listes : rafraîchissement complet ; champs libres : mise à jour sur place
+}
+document.addEventListener('input',field);
+// Heures : à la sortie du champ, la valeur est arrondie au 0,5 le plus proche 
+document.addEventListener('focusout',e=>{
+  const d=e.target.dataset;if(!d||!e.target.isConnected||(d.f!=='hours'&&d.f!=='h'))return;
+  const it=S.items.find(i=>i.id===d.i);if(!it)return;
+  const tgt=d.r!==undefined?it.sessions[+d.s].reps[+d.r]:it.sessions[+d.s],v=tgt&&tgt[d.f];
+  if(v==null||half(v))return;
+  tgt[d.f]=Math.round(v*2)/2;e.target.value=tgt[d.f];save();updateLive(it);
+});
+document.addEventListener('change',e=>{if(e.target.id==='yearSel'){UI.year=+e.target.value;render();return;}field(e);});
+
+let pending=null;
+// Boîtes de dialogue internes (les alert/confirm/prompt natifs peuvent être bloqués par le navigateur)
+function ask(msg,fn){$('mq').textContent=msg;$('myes').textContent='Oui';$('mno').hidden=false;$('modal').hidden=false;pending=fn;}
+function info(msg){$('mq').textContent=msg;$('myes').textContent='OK';$('mno').hidden=true;$('modal').hidden=false;pending=null;}
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();}
+function csv(){
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',n=v=>String(v??'').replace('.',','),K={sub:'Sous-traitance',direct:'Direct',ext:'Formateur extérieur'};
+  const L=[['Type','Intitulé','Début','Fin','Session','Heures formateur','Catégorie F-1','Stagiaires','Heures par stagiaire','Heures-stagiaires','Objectif F-3','Niveau','Spécialité F-4','Formateur extérieur'].map(q).join(';')];
+  for(const it of S.items.filter(i=>i.year===UI.year&&(i.kind!=='sub'||i.saved)))it.sessions.forEach((s,si)=>s.reps.forEach(r=>L.push([K[it.kind],it.title,it.start,it.end,si+1,n(s.hours),(F1.find(x=>x[0]===r.cat)||[])[1]||'',n(r.n),n(r.h),n(num(r.n)*num(r.h)),it.obj,it.niv,it.spec,it.name].map((v,i)=>[5,6,7,8,9].includes(i)?v:q(v)).join(';'))));
+  const B=bilan(S,UI.year);
+  L.push('',q('BILAN '+UI.year)+';'+q('Stagiaires')+';'+q('Heures'),
+    q('E1 organisme')+';1;'+B.ownR,q('E2 extérieurs')+';'+B.extN+';'+B.extHrsR,
+    q('F-1 total')+';'+n(B.t1.st)+';'+n(up(B.t1.hs)),q('F-2')+';'+n(B.f2.st)+';'+n(up(B.f2.hs)),q('F-3 total')+';'+n(B.t3.st)+';'+n(up(B.t3.hs)),q('F-4 total')+';'+n(B.t4.st)+';'+n(up(B.t4.hs)),q('G')+';'+n(B.g.st)+';'+n(up(B.g.hs)));
+  download(`voltxpert-bpf-${UI.year}.csv`,'\ufeff'+L.join('\r\n'),'text/csv;charset=utf-8');
+}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;const d=b.dataset,it=S.items.find(i=>i.id===d.i);
+  switch(d.a){
+    case 'tab':UI.tab=d.k;UI.msg='';break;
+    case 'resetDraft':ask('Effacer l\'intitulé et les dates de cette saisie ?',()=>{const dr=S.items.find(i=>i.kind==='sub'&&!i.saved);if(dr){dr.title='';dr.start='';dr.end='';}save();});return;
+    case 'saveDraft':{const dr=S.items.find(i=>i.kind==='sub'&&!i.saved),a=alertsItem(dr);
+      if(a.length){info('Complétez la saisie avant d\'enregistrer :\n- '+a.join('\n- '));return;}
+      dr.saved=true;UI.msg='✔ Intervention enregistrée dans la liste des interventions. Vous pouvez en saisir une nouvelle.';save();break;}
+    case 'delListItem':{const id=d.i;ask('Êtes-vous sûr de vouloir supprimer cette intervention ?',()=>{S.items=S.items.filter(i=>i.id!==id);save();});return;}
+    case 'yes':{const fn=pending;pending=null;$('modal').hidden=true;if(fn)fn();break;}
+    case 'no':$('modal').hidden=true;pending=null;return;
+    case 'addYear':{const y=Math.max(...years())+1;S.years.push(y);UI.year=y;save();break;}
+    case 'addItem':S.items.push(newItem(d.k,UI.year));save();break;
+    case 'delItem':ask('Supprimer cette intervention et toutes ses sessions ?',()=>{S.items=S.items.filter(i=>i!==it);save();});return;
+    case 'addSes':it.sessions.push(newSes(it.kind));save();break;
+    case 'delSes':{const si=+d.s;ask(it.sessions.length>1?'Supprimer cette session ?':'Réinitialiser cette session ?',()=>{if(it.sessions.length>1)it.sessions.splice(si,1);else{const x=it.sessions[0];x.hours=null;x.reps=[newRep(it.kind)];}save();});return;}
+    case 'addRep':it.sessions[+d.s].reps.push(newRep(it.kind));save();break;
+    case 'delRep':{const si=+d.s,ri=+d.r;ask(ri>0?'Supprimer cette ligne de répartition ?':'Réinitialiser cette ligne de répartition ?',()=>{const rs=it.sessions[si].reps;if(ri>0)rs.splice(ri,1);else rs[0]=newRep(it.kind);save();});return;}
+    case 'addSpec':{const c=$('csC').value.trim(),l=$('csL').value.trim();if(!c||!l){info('Renseignez un code et un intitulé.');return;}if(specs().some(x=>x.code===c)){info('Ce code existe déjà.');return;}S.customSpecs.push({code:c,label:l});fillNsf();save();break;}
+    case 'delSpec':{const k=+d.i;ask('Supprimer cette spécialité ?',()=>{S.customSpecs.splice(k,1);fillNsf();save();});return;}
+    case 'print':window.print();return;
+    case 'csv':csv();return;
+    case 'exportJson':download(`voltxpert-suivi-bpf-sauvegarde-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(S,null,1),'application/json');return;
+    case 'importJson':$('file').click();return;
+    case 'wipe':ask('Effacer TOUTES les données de toutes les années ? (Pensez à exporter une sauvegarde.)',()=>ask('Dernière confirmation : cette action est définitive. Tout effacer ?',()=>{S=defaults();save();}));return;
+  }
+  render();
+});
+document.addEventListener('change',e=>{
+  if(e.target.id!=='file'||!e.target.files[0])return;
+  const rd=new FileReader();
+  rd.onload=()=>{let d;try{d=JSON.parse(rd.result);if(!Array.isArray(d.items)||!d.settings)throw 0;}catch(x){info('Fichier invalide : ce n\'est pas une sauvegarde VoltXpert.');return;}
+    ask('Remplacer toutes les données actuelles par cette sauvegarde ?',()=>{S=migrate(Object.assign(defaults(),d));S.settings=Object.assign(defaults().settings,d.settings);UI.year=S.settings.annee;fillNsf();save();render();info('Sauvegarde restaurée.');});};
+  rd.readAsText(e.target.files[0]);e.target.value='';
+});
+
+function fillNsf(){let dl=$('nsf');if(!dl){dl=document.createElement('datalist');dl.id='nsf';document.body.appendChild(dl);}dl.innerHTML=specs().map(s=>`<option value="${esc(s.code+' – '+s.label)}">`).join('');}
+
+load();UI.year=S.settings.annee;fillNsf();render();save();
+</script>
+<script>
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js'));}
+</script>
+</body>
+</html>
